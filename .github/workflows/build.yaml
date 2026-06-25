@@ -27,12 +27,11 @@ jobs:
             extra_cflags: -DAT91SAM9G45
 
     env:
-      CROSS_COMPILE: arm-linux-gnueabi-
-      CC: arm-linux-gnueabi-gcc
-      CXX: arm-linux-gnueabi-g++
-      AR: arm-linux-gnueabi-ar
-      OBJCOPY: arm-linux-gnueabi-objcopy
-      STRIP: arm-linux-gnueabi-strip
+      CC: arm-none-eabi-gcc
+      CXX: arm-none-eabi-g++
+      AR: arm-none-eabi-ar
+      OBJCOPY: arm-none-eabi-objcopy
+      STRIP: arm-none-eabi-strip
       ARCH: arm
       CFLAGS: ${{ matrix.target.arch_flags }} ${{ matrix.target.extra_cflags }}
       CXXFLAGS: ${{ matrix.target.arch_flags }} ${{ matrix.target.extra_cflags }}
@@ -43,22 +42,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install ARM cross-compiler
+      - name: Install toolchain
         run: |
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends \
-            gcc-arm-linux-gnueabi \
-            g++-arm-linux-gnueabi \
-            binutils-arm-linux-gnueabi \
-            make \
+            gcc-arm-none-eabi \
+            binutils-arm-none-eabi \
+            libnewlib-arm-none-eabi \
             cmake \
-            ninja-build \
-            libssl-dev
+            ninja-build
 
       - name: Verify toolchain
         run: |
           ${CC} --version
-          echo "Target CPU : ${TARGET_CPU}"
+          echo "Target CPU  : ${TARGET_CPU}"
           echo "Target board: ${TARGET_BOARD}"
           echo "CFLAGS      : ${CFLAGS}"
 
@@ -66,7 +63,7 @@ jobs:
         run: |
           cmake -B build \
             -G Ninja \
-            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_NAME=Generic \
             -DCMAKE_SYSTEM_PROCESSOR=arm \
             -DCMAKE_C_COMPILER="${CC}" \
             -DCMAKE_CXX_COMPILER="${CXX}" \
@@ -74,8 +71,7 @@ jobs:
             -DCMAKE_CXX_FLAGS="${CXXFLAGS}" \
             -DTARGET_BOARD="${TARGET_BOARD}" \
             -DTARGET_CPU="${TARGET_CPU}" \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/usr
+            -DCMAKE_BUILD_TYPE=Release
         continue-on-error: true
 
       - name: Build (CMake)
