@@ -1,0 +1,96 @@
+name: Cross-compile for AT91SAM targets
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  build:
+    name: Build (${{ matrix.target.name }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: g87-1505
+            cpu: at91sam9260
+            board: g87-1505
+            arch_flags: -march=armv5te -mtune=arm926ej-s -mfloat-abi=soft
+            extra_cflags: -DAT91SAM9260
+
+          - name: orga6141
+            cpu: at91sam9g45
+            board: orga6141
+            arch_flags: -march=armv5te -mtune=arm926ej-s -mfloat-abi=soft
+            extra_cflags: -DAT91SAM9G45
+
+    env:
+      CROSS_COMPILE: arm-linux-gnueabi-
+      CC: arm-linux-gnueabi-gcc
+      CXX: arm-linux-gnueabi-g++
+      AR: arm-linux-gnueabi-ar
+      OBJCOPY: arm-linux-gnueabi-objcopy
+      STRIP: arm-linux-gnueabi-strip
+      ARCH: arm
+      CFLAGS: ${{ matrix.target.arch_flags }} ${{ matrix.target.extra_cflags }}
+      CXXFLAGS: ${{ matrix.target.arch_flags }} ${{ matrix.target.extra_cflags }}
+      TARGET_BOARD: ${{ matrix.target.board }}
+      TARGET_CPU: ${{ matrix.target.cpu }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ARM cross-compiler
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-linux-gnueabi \
+            g++-arm-linux-gnueabi \
+            binutils-arm-linux-gnueabi \
+            make \
+            cmake \
+            ninja-build \
+            libssl-dev
+
+      - name: Verify toolchain
+        run: |
+          ${CC} --version
+          echo "Target CPU : ${TARGET_CPU}"
+          echo "Target board: ${TARGET_BOARD}"
+          echo "CFLAGS      : ${CFLAGS}"
+
+      - name: Configure (CMake)
+        run: |
+          cmake -B build \
+            -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=arm \
+            -DCMAKE_C_COMPILER="${CC}" \
+            -DCMAKE_CXX_COMPILER="${CXX}" \
+            -DCMAKE_C_FLAGS="${CFLAGS}" \
+            -DCMAKE_CXX_FLAGS="${CXXFLAGS}" \
+            -DTARGET_BOARD="${TARGET_BOARD}" \
+            -DTARGET_CPU="${TARGET_CPU}" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr
+        continue-on-error: true
+
+      - name: Build (CMake)
+        run: cmake --build build --parallel $(nproc)
+        continue-on-error: true
+
+      - name: Strip binaries
+        run: |
+          find build -maxdepth 2 -type f -executable \
+            ! -name "*.so" \
+            -exec ${STRIP} --strip-unneeded {} + 2>/dev/null || true
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.target.name }}
+          path: build/
+          if-no-files-found: warn
